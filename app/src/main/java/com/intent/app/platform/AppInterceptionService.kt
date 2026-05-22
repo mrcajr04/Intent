@@ -3,6 +3,7 @@ package com.intent.app.platform
 import android.accessibilityservice.AccessibilityService
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import com.example.intent.core.database.Configuration
 import com.example.intent.core.engine.AppState
 import com.intent.app.IntentApplication
 
@@ -46,10 +47,8 @@ class AppInterceptionService : AccessibilityService() {
             return
         }
 
-        // Diagnostic: flag monitored (restricted) packages for easier tracing during Phase 2 QA
-        val isMonitored = app.repository.getConfig()
-            ?.restrictedApps
-            ?.contains(packageName) == true
+        val config = app.repository.getConfig()
+        val isMonitored = config?.restrictedApps?.contains(packageName) == true
 
         Log.d(TAG, "Window → $packageName${if (isMonitored) " [MONITORED — notifying engine]" else ""}")
 
@@ -61,15 +60,16 @@ class AppInterceptionService : AccessibilityService() {
         if (newState !in interventionStates) return
 
         // Capture state now — the lambda must reference the state that triggered this
-        // overlay, not whatever state the machine is in when the button is tapped later.
+        // overlay, not whatever state the machine is in when the exercise completes later.
         val capturedState = newState
-        val intentionText = app.repository.getConfig()?.intentionText
-            ?: "I want to be more present."
+        val intentionText = config?.intentionText ?: "I want to be more present."
+        val exerciseType = selectExercise(capturedState, config)
 
-        Log.d(TAG, "Intervention triggered — state=$capturedState, showing overlay")
+        Log.d(TAG, "Intervention triggered — state=$capturedState, exercise=$exerciseType")
 
         overlayWindowManager.showOverlay(
             intentionText = intentionText,
+            exerciseType = exerciseType,
             onNeverMind = {
                 app.stateMachine.onCancelIntervention()
                 triggerHomeRedirect()
@@ -77,13 +77,13 @@ class AppInterceptionService : AccessibilityService() {
             },
             onContinue = {
                 when (capturedState) {
-                    AppState.INTERVENTION_L1 -> app.stateMachine.onL1ContinueTapped()
-                    AppState.INTERVENTION_L2 -> app.stateMachine.onL2ContinueTapped()
-                    AppState.INTERVENTION_L3 -> app.stateMachine.onL3HoldCompleted()
-                    AppState.OVERRIDE_SCRAMBLE -> app.stateMachine.onReconstructionCompleted()
+                    AppState.INTERVENTION_L1    -> app.stateMachine.onL1ContinueTapped()
+                    AppState.INTERVENTION_L2    -> app.stateMachine.onL2ContinueTapped()
+                    AppState.INTERVENTION_L3    -> app.stateMachine.onL3HoldCompleted()
+                    AppState.OVERRIDE_SCRAMBLE  -> app.stateMachine.onReconstructionCompleted()
                     else -> {}
                 }
-                Log.d(TAG, "User chose Continue — engine state=${app.stateMachine.currentAppState}")
+                Log.d(TAG, "Exercise completed — engine state=${app.stateMachine.currentAppState}")
             }
         )
     }
@@ -93,11 +93,33 @@ class AppInterceptionService : AccessibilityService() {
     }
 
     /**
-     * Sends the user to the home screen. Called when an intervention is cancelled or
-     * the user backs out — prevents the restricted app from remaining in the foreground.
+     * Sends the user to the home screen. Called when an intervention is cancelled —
+     * prevents the restricted app from remaining in the foreground.
      */
     fun triggerHomeRedirect() {
         performGlobalAction(GLOBAL_ACTION_HOME)
+    }
+
+    /**
+     * L2 and L3 always use sentence reconstruction — higher cognitive friction
+     * matches the elevated friction level. L1 and OVERRIDE_SCRAMBLE use breathing
+     * when it is a chosen activity (65 % weight), otherwise a 50/50 random split.
+     */
+    private fun selectExercise(
+        state: AppState,
+        config: Configuration?
+    ): GroundingExerciseType {
+        if (state == AppState.INTERVENTION_L2 || state == AppState.INTERVENTION_L3) {
+            return GroundingExerciseType.SENTENCE_RECONSTRUCTION
+        }
+        val breathingWeight = if (
+            config?.chosenActivities?.any { it.contains("breath", ignoreCase = true) } == true
+        ) 0.65 else 0.5
+        return if (Math.random() < breathingWeight) {
+            GroundingExerciseType.BREATHING
+        } else {
+            GroundingExerciseType.SENTENCE_RECONSTRUCTION
+        }
     }
 
     companion object {

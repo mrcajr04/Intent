@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -41,9 +42,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.intent.core.engine.AppState
 import com.example.intent.theme.IntentTheme
+import com.example.intent.ui.IntentViewModel
+import com.example.intent.ui.home.HomeScreen
+import com.example.intent.ui.window.ProtectedWindowScreen
 
 class MainActivity : ComponentActivity() {
+
+    private val intentViewModel: IntentViewModel by viewModels()
 
     private var accessibilityEnabled by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
@@ -54,10 +62,27 @@ class MainActivity : ComponentActivity() {
         refreshPermissionState()
         setContent {
             IntentTheme {
-                IntentDashboard(
-                    accessibilityEnabled = accessibilityEnabled,
-                    overlayGranted = overlayGranted,
-                )
+                val appState by intentViewModel.appState.collectAsStateWithLifecycle()
+                val config by intentViewModel.config.collectAsStateWithLifecycle()
+
+                when {
+                    appState == AppState.SETUP -> {
+                        IntentDashboard(
+                            accessibilityEnabled = accessibilityEnabled,
+                            overlayGranted = overlayGranted,
+                        )
+                    }
+                    appState == AppState.PROTECTED_WINDOW -> {
+                        ProtectedWindowScreen(config = config)
+                    }
+                    else -> {
+                        HomeScreen(
+                            config = config,
+                            accessibilityEnabled = accessibilityEnabled,
+                            overlayGranted = overlayGranted,
+                        )
+                    }
+                }
             }
         }
     }
@@ -65,6 +90,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshPermissionState()
+        intentViewModel.onAppForegrounded()
     }
 
     private fun refreshPermissionState() {
@@ -86,7 +112,9 @@ private fun isAccessibilityServiceEnabled(context: Context): Boolean {
 
 private fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-// ─── Dashboard root ───────────────────────────────────────────────────────────
+// ─── Setup / Permissions dashboard ───────────────────────────────────────────
+// Shown only while AppState is SETUP (config not yet seeded) or on first launch
+// before the background init completes.
 
 @Composable
 private fun IntentDashboard(

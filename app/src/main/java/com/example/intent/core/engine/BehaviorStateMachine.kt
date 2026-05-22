@@ -3,6 +3,9 @@ package com.example.intent.core.engine
 import com.example.intent.core.database.*
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 enum class AppState {
     SETUP,
@@ -35,10 +38,15 @@ class BehaviorStateMachine(
     private val repository: IntentRepository,
     private val clock: IClock
 ) {
-    // Current state variables
-    var currentAppState: AppState = AppState.SETUP
-        private set
-    
+    // Current state variables — currentAppState is backed by a StateFlow so the UI
+    // can observe transitions without polling.
+    private val _appState = MutableStateFlow(AppState.SETUP)
+    val appState: StateFlow<AppState> = _appState.asStateFlow()
+
+    var currentAppState: AppState
+        get() = _appState.value
+        private set(value) { _appState.value = value }
+
     var currentSystemPhase: SystemPhase = SystemPhase.NONE
         private set
 
