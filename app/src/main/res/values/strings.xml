@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Intent</string>
+    <string name="accessibility_service_label">Intent App Interception</string>
+    <string name="accessibility_service_description">Intent monitors which app moves to the foreground so it can show a mindful pause before you open a restricted app.</string>
+</resources>
