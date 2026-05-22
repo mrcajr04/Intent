@@ -2,19 +2,23 @@ package com.intent.app
 
 import android.app.Application
 import com.example.intent.core.database.Configuration
-import com.example.intent.core.database.InMemoryIntentRepository
 import com.example.intent.core.engine.BehaviorStateMachine
 import com.example.intent.core.engine.ProductionClock
+import com.intent.app.core.database.AppDatabase
+import com.intent.app.core.database.RoomIntentRepository
 
 class IntentApplication : Application() {
 
     val clock = ProductionClock()
-    val repository = InMemoryIntentRepository()
+    lateinit var repository: RoomIntentRepository
+        private set
     lateinit var stateMachine: BehaviorStateMachine
         private set
 
     override fun onCreate() {
         super.onCreate()
+        val database = AppDatabase.getDatabase(this)
+        repository = RoomIntentRepository(database)
         seedDefaultConfiguration()
         stateMachine = BehaviorStateMachine(repository, clock)
     }
